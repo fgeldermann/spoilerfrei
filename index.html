@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F6F7F4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0F1511" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Spoilerfrei">
+<title>Spoilerfrei</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="titlebar">
+      <h1 id="title">Spiele</h1>
+      <span class="shield" id="shield">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>
+        Spoiler-Schutz an
+      </span>
+    </div>
+    <div class="leagues" role="group" aria-label="Liga">
+      <button data-league="bl1" class="chip">1. Bundesliga</button>
+      <button data-league="bl2" class="chip">2. Bundesliga</button>
+    </div>
+    <div class="daynav" id="daynav">
+      <button class="iconbtn" id="prevDay" aria-label="Vorheriger Spieltag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="daylabel">
+        <span id="dayName">–</span>
+        <span id="dayInfo" class="muted">lädt …</span>
+      </div>
+      <button class="iconbtn" id="nextDay" aria-label="Nächster Spieltag"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div>
+  </header>
+
+  <main id="main">
+    <section id="view-matches" class="view"></section>
+    <section id="view-table" class="view" hidden></section>
+    <section id="view-settings" class="view" hidden></section>
+  </main>
+
+  <nav class="tabbar" aria-label="Hauptnavigation">
+    <button data-view="matches" class="tab active">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg>Spiele</button>
+    <button data-view="table" class="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>Tabelle</button>
+    <button data-view="settings" class="tab">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>Einstellungen</button>
+  </nav>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
