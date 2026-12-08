@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.1.1';
   var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga' };
   var LIVE_POLL_MS = 60 * 1000;
   var STALE_MS = 30 * 60 * 1000;
