@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.3';
+  var VERSION = '0.1.4';
   var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga' };
   var LIVE_POLL_MS = 60 * 1000;
   var STALE_MS = 30 * 60 * 1000;
@@ -118,7 +118,16 @@
       .then(function () { crestBusy = false; });
   }
 
+  // Feste Wappen für Vereine, bei denen Wikidata/OpenLigaDB ein veraltetes Logo liefern.
+  // Schlüssel: Vereinsname wie bei OpenLigaDB; Wert: Dateiname in der deutschen Wikipedia.
+  var CREST_OVERRIDE = {
+    'SV 07 Elversberg': 'SV Elversberg Logo 2021.svg',
+    'SpVgg Greuther Fürth': 'SpVgg Greuther Fürth 2017.svg'
+  };
+
   function crestSrc(t) {
+    var f = CREST_OVERRIDE[t.full];
+    if (f) return 'https://de.wikipedia.org/wiki/Spezial:Dateipfad/' + encodeURIComponent(f) + '?width=96';
     var c = t.wd && crests[t.wd];
     return (c && c.src) || t.icon;
   }
