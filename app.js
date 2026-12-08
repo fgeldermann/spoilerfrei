@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.1';
+  var VERSION = '0.1.2';
   var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga' };
   var LIVE_POLL_MS = 60 * 1000;
   var STALE_MS = 30 * 60 * 1000;
@@ -43,15 +43,84 @@
       group: m.group ? m.group.groupOrderID : 0,
       groupName: m.group ? m.group.groupName : '',
       kickoff: Date.parse(m.matchDateTimeUTC),
-      home: { name: m.team1.shortName || m.team1.teamName, full: m.team1.teamName, icon: m.team1.teamIconUrl || '' },
-      away: { name: m.team2.shortName || m.team2.teamName, full: m.team2.teamName, icon: m.team2.teamIconUrl || '' },
+      home: { name: m.team1.shortName || m.team1.teamName, full: m.team1.teamName, icon: m.team1.teamIconUrl || '', wd: m.team1.wikidataId || '' },
+      away: { name: m.team2.shortName || m.team2.teamName, full: m.team2.teamName, icon: m.team2.teamIconUrl || '', wd: m.team2.wikidataId || '' },
       finished: !!m.matchIsFinished,
       ht: ht, ft: ft,
       goals: (m.goals || []).map(function (g) { return [g.scoreTeam1, g.scoreTeam2, g.matchMinute]; })
     };
   }
 
-  function cacheKey(lg) { return 'sf-cache-' + lg + '-' + SEASON; }
+  function cacheKey(lg) { return 'sf-cache2-' + lg + '-' + SEASON; }
+
+  /* ---------- Wappen aus Wikipedia (über die Wikidata-Kennung von OpenLigaDB) ---------- */
+  var CREST_TTL = 7 * 24 * 3600 * 1000;
+  var crests = load('sf-crests', {}); // wikidataId -> { src, at }
+  var crestBusy = false;
+
+  function pickLogo(claims) {
+    var list = (claims && claims.P154) || [];
+    if (!list.length) return '';
+    var pref = list.filter(function (c) { return c.rank === 'preferred'; });
+    var open = list.filter(function (c) { return !(c.qualifiers && c.qualifiers.P582); });
+    var c = pref[0] || open[open.length - 1] || list[list.length - 1];
+    var v = c.mainsnak && c.mainsnak.datavalue && c.mainsnak.datavalue.value;
+    return v ? 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(v) + '?width=96' : '';
+  }
+
+  function loadCrests(matches) {
+    if (crestBusy) return;
+    var ids = {};
+    matches.forEach(function (m) {
+      [m.home, m.away].forEach(function (t) {
+        var c = t.wd && crests[t.wd];
+        if (t.wd && (!c || Date.now() - c.at > CREST_TTL)) ids[t.wd] = true;
+      });
+    });
+    var list = Object.keys(ids).slice(0, 50);
+    if (!list.length) return;
+    crestBusy = true;
+    var info = {};
+    fetch('https://www.wikidata.org/w/api.php?action=wbgetentities&format=json&origin=*&props=claims%7Csitelinks&sitefilter=dewiki&ids=' + list.join('%7C'))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var titles = [];
+        list.forEach(function (q) {
+          var e = j.entities && j.entities[q];
+          if (!e) return;
+          var title = e.sitelinks && e.sitelinks.dewiki && e.sitelinks.dewiki.title;
+          info[q] = { logo: pickLogo(e.claims), title: title || '' };
+          if (title) titles.push(title);
+        });
+        if (!titles.length) return {};
+        return fetch('https://de.wikipedia.org/w/api.php?action=query&format=json&origin=*&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=96&titles=' + encodeURIComponent(titles.join('|')))
+          .then(function (r) { return r.json(); });
+      })
+      .then(function (w) {
+        var thumbs = {}, q = (w && w.query) || {}, alias = {};
+        (q.normalized || []).concat(q.redirects || []).forEach(function (n) { alias[n.to] = n.from; });
+        Object.keys(q.pages || {}).forEach(function (k) {
+          var p = q.pages[k];
+          if (!p.thumbnail) return;
+          thumbs[p.title] = p.thumbnail.source;
+          var t = p.title;
+          while (alias[t]) { t = alias[t]; thumbs[t] = p.thumbnail.source; }
+        });
+        list.forEach(function (id) {
+          var i = info[id] || {};
+          crests[id] = { src: thumbs[i.title] || i.logo || '', at: Date.now() };
+        });
+        save('sf-crests', crests);
+        render();
+      })
+      .catch(function () { /* Wappen sind Beiwerk: bei Fehlern bleibt das Bild von OpenLigaDB */ })
+      .then(function () { crestBusy = false; });
+  }
+
+  function crestSrc(t) {
+    var c = t.wd && crests[t.wd];
+    return (c && c.src) || t.icon;
+  }
 
   function api(path) {
     var base = S.apiBase.replace(/\/+$/, '');
@@ -140,9 +209,10 @@
   };
 
   function teamHtml(t, side) {
-    var img = t.icon ? '<img src="' + esc(t.icon) + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : '';
+    var src = crestSrc(t);
+    var img = src ? '<span class="crest"><img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '';
     return '<span class="team ' + side + '" title="' + esc(t.full) + '">' +
-      (side === 'home' ? '<span class="tn">' + esc(t.name) + '</span>' + img : img + '<span class="tn">' + esc(t.name) + '</span>') + '</span>';
+      img + '<span class="tn">' + esc(t.name) + '</span></span>';
   }
 
   /* ---------- Ansicht: Spiele ---------- */
@@ -207,7 +277,7 @@
   function computeTable(matches) {
     var t = {};
     function row(team) {
-      if (!t[team.full]) t[team.full] = { name: team.name, sp: 0, gf: 0, ga: 0, pts: 0 };
+      if (!t[team.full]) t[team.full] = { name: team.name, team: team, sp: 0, gf: 0, ga: 0, pts: 0 };
       return t[team.full];
     }
     var hiddenPlayed = 0, lockedPlayed = 0, liveCounted = 0;
@@ -247,7 +317,7 @@
     r.rows.forEach(function (x, i) {
       var diff = x.gf - x.ga;
       html += '<div class="trow"><span class="pos"><span class="dot" style="background:' + zones(S.league, i + 1, n) + '"></span>' + (i + 1) + '</span>' +
-        '<span class="tn">' + esc(x.name) + '</span><span class="r">' + x.sp + '</span><span class="r">' + x.gf + ':' + x.ga + '</span>' +
+        '<span class="tn tcrest">' + (crestSrc(x.team) ? '<span class="crest"><img src="' + esc(crestSrc(x.team)) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '') + '<span>' + esc(x.name) + '</span></span><span class="r">' + x.sp + '</span><span class="r">' + x.gf + ':' + x.ga + '</span>' +
         '<span class="r">' + (diff > 0 ? '+' : '') + diff + '</span><span class="pts">' + x.pts + '</span></div>';
     });
     html += '</div>';
@@ -353,6 +423,7 @@
       if (c && c.matches) data[lg] = c;
     }
     if (data[lg] && viewGroup[lg] == null) initLeague(lg);
+    if (data[lg]) loadCrests(data[lg].matches);
     if (!data[lg] || Date.now() - data[lg].fetchedAt > STALE_MS) refresh(true);
   }
 
@@ -376,6 +447,7 @@
     return p.then(function () {
       if (viewGroup[lg] == null) initLeague(lg);
       render();
+      if (data[lg]) loadCrests(data[lg].matches);
     }).catch(function (e) {
       lastError = e && e.message ? e.message : 'Fehler';
       render();

@@ -89,9 +89,15 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   background: var(--surface); border-radius: 12px; padding: 10px 4px 10px 12px;
   display: grid; grid-template-columns: minmax(0,1fr) 96px minmax(0,1fr) 40px; align-items: center; gap: 6px;
 }
-.team { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 8px; }
-.team.home { justify-content: flex-end; text-align: right; }
-.team img { width: 20px; height: 20px; object-fit: contain; flex: none; }
+.team { font-size: 14px; font-weight: 500; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.team .tn { max-width: 100%; white-space: nowrap; }
+.crest { width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.crest img { width: 20px; height: 20px; object-fit: contain; }
+.trow .crest { width: 22px; height: 22px; }
+.trow .crest img { width: 16px; height: 16px; }
+.tcrest { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tcrest > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-color-scheme: dark) { .crest { background: #EEF1EC; } }
 .mid { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .mid small { font-size: 12px; color: var(--muted); }
 .pill {
