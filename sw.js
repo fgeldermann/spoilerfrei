@@ -1,5 +1,5 @@
 /* Service Worker: hält die App-Dateien offline bereit. Spieldaten gehen immer ins Netz. */
-var CACHE = 'spoilerfrei-v0.1.2';
+var CACHE = 'spoilerfrei-v0.1.3';
 var SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', function (e) {

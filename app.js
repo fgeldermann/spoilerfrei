@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.2';
+  var VERSION = '0.1.3';
   var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga' };
   var LIVE_POLL_MS = 60 * 1000;
   var STALE_MS = 30 * 60 * 1000;
@@ -24,6 +24,7 @@
   S.seenUpTo = S.seenUpTo || {};
   S.apiBase = S.apiBase || 'https://api.openligadb.de';
   S.view = S.view || 'matches';
+  S.showNames = S.showNames !== false;
   function persist() { save('sf-state', S); }
 
   var data = {};      // league -> { fetchedAt, matches: [] }
@@ -211,7 +212,7 @@
   function teamHtml(t, side) {
     var src = crestSrc(t);
     var img = src ? '<span class="crest"><img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '';
-    return '<span class="team ' + side + '" title="' + esc(t.full) + '">' +
+    return '<span class="team ' + side + (src ? '' : ' noimg') + '" title="' + esc(t.full) + '">' +
       img + '<span class="tn">' + esc(t.name) + '</span></span>';
   }
 
@@ -317,7 +318,7 @@
     r.rows.forEach(function (x, i) {
       var diff = x.gf - x.ga;
       html += '<div class="trow"><span class="pos"><span class="dot" style="background:' + zones(S.league, i + 1, n) + '"></span>' + (i + 1) + '</span>' +
-        '<span class="tn tcrest">' + (crestSrc(x.team) ? '<span class="crest"><img src="' + esc(crestSrc(x.team)) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '') + '<span>' + esc(x.name) + '</span></span><span class="r">' + x.sp + '</span><span class="r">' + x.gf + ':' + x.ga + '</span>' +
+        '<span class="tn tcrest' + (crestSrc(x.team) ? '' : ' noimg') + '" title="' + esc(x.team.full) + '">' + (crestSrc(x.team) ? '<span class="crest"><img src="' + esc(crestSrc(x.team)) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '') + '<span>' + esc(x.name) + '</span></span><span class="r">' + x.sp + '</span><span class="r">' + x.gf + ':' + x.ga + '</span>' +
         '<span class="r">' + (diff > 0 ? '+' : '') + diff + '</span><span class="pts">' + x.pts + '</span></div>';
     });
     html += '</div>';
@@ -339,6 +340,8 @@
       '<div class="setting"><h2>Schon gesehen (' + LEAGUES[S.league] + ')</h2>' +
       '<p>Alle Spiele bis zu diesem Spieltag gelten als aufgedeckt. Gesperrte Spiele bleiben trotzdem verdeckt.</p>' +
       '<div class="row"><select id="seenSel" aria-label="Schon gesehen bis">' + opts + '</select></div></div>' +
+      '<div class="setting"><h2>Darstellung</h2><p>Ohne Namen werden die Wappen größer angezeigt, in der Spielansicht und in der Tabelle.</p>' +
+      '<label class="row toggle"><input id="namesChk" type="checkbox"' + (S.showNames ? ' checked' : '') + '><span>Vereinsnamen anzeigen</span></label></div>' +
       '<div class="setting"><h2>Zurücksetzen</h2><p>Hebt alle Sperren auf und verdeckt alle einzeln aufgedeckten Spiele.</p>' +
       '<div class="row"><button class="btn secondary" data-act="reset">Alles zurücksetzen</button></div></div>' +
       '<div class="setting"><h2>Datenquelle</h2><p>Standard: https://api.openligadb.de. Nur ändern, wenn die App keine Daten laden kann.</p>' +
@@ -355,6 +358,7 @@
   }
 
   function render() {
+    document.body.classList.toggle('no-names', !S.showNames);
     document.querySelectorAll('.chip').forEach(function (b) { b.classList.toggle('active', b.dataset.league === S.league); });
     document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('active', b.dataset.view === S.view); });
     ['matches', 'table', 'settings'].forEach(function (v) { $('view-' + v).hidden = v !== S.view; });
@@ -412,6 +416,7 @@
   });
 
   document.addEventListener('change', function (ev) {
+    if (ev.target.id === 'namesChk') { S.showNames = ev.target.checked; persist(); render(); return; }
     if (ev.target.id === 'seenSel') { S.seenUpTo[S.league] = Number(ev.target.value); persist(); render(); }
   });
 

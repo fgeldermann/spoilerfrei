@@ -160,3 +160,14 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .tab { border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 48px; font-size: 11px; color: var(--muted); cursor: pointer; }
 .tab svg { width: 24px; height: 24px; }
 .tab.active { color: var(--accent); font-weight: 600; }
+
+/* Darstellung ohne Vereinsnamen */
+.toggle { cursor: pointer; font-size: 15px; }
+.setting .toggle input { flex: none; width: 24px; height: 24px; accent-color: var(--accent); }
+.no-names .team:not(.noimg) .tn,
+.no-names .tcrest:not(.noimg) > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.no-names .match .crest { width: 48px; height: 48px; }
+.no-names .match .crest img { width: 38px; height: 38px; }
+.no-names .trow .crest { width: 30px; height: 30px; }
+.no-names .trow .crest img { width: 24px; height: 24px; }
+.no-names .trow { padding-top: 6px; padding-bottom: 6px; }
