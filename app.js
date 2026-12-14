@@ -1,9 +1,9 @@
-/* Spoilerfrei – MVP (1. + 2. Bundesliga, Daten: OpenLigaDB) */
+/* Spoilerfrei – Release 2 (1.–3. Liga, Daten: OpenLigaDB, Wappen: Wikipedia) */
 (function () {
   'use strict';
 
-  var VERSION = '0.1.4';
-  var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga' };
+  var VERSION = '0.2.0';
+  var LEAGUES = { bl1: '1. Bundesliga', bl2: '2. Bundesliga', bl3: '3. Liga' };
   var LIVE_POLL_MS = 60 * 1000;
   var STALE_MS = 30 * 60 * 1000;
   var MATCH_LEN_MS = 3 * 60 * 60 * 1000; // danach gilt ein Spiel als beendet, auch wenn die Quelle es nicht meldet
@@ -25,6 +25,10 @@
   S.apiBase = S.apiBase || 'https://api.openligadb.de';
   S.view = S.view || 'matches';
   S.showNames = S.showNames !== false;
+  S.ratings = S.ratings !== false;      // „Lohnt sich das Spiel?“
+  S.favs = S.favs || {};                // Lieblingsteams (voller Vereinsname) -> true
+  S.unlocked = S.unlocked || {};        // Spiele von Lieblingsteams, die bewusst entsperrt wurden
+  S.tableMode = S.tableMode || 'table'; // 'table' | 'scorers'
   function persist() { save('sf-state', S); }
 
   var data = {};      // league -> { fetchedAt, matches: [] }
@@ -48,11 +52,12 @@
       away: { name: m.team2.shortName || m.team2.teamName, full: m.team2.teamName, icon: m.team2.teamIconUrl || '', wd: m.team2.wikidataId || '' },
       finished: !!m.matchIsFinished,
       ht: ht, ft: ft,
-      goals: (m.goals || []).map(function (g) { return [g.scoreTeam1, g.scoreTeam2, g.matchMinute]; })
+      goals: (m.goals || []).filter(function (g) { return g.scoreTeam1 != null && g.scoreTeam2 != null; })
+        .map(function (g) { return [g.scoreTeam1, g.scoreTeam2, g.matchMinute, g.goalGetterName || '', !!g.isPenalty, !!g.isOwnGoal, !!g.isOvertime]; })
     };
   }
 
-  function cacheKey(lg) { return 'sf-cache2-' + lg + '-' + SEASON; }
+  function cacheKey(lg) { return 'sf-cache3-' + lg + '-' + SEASON; }
 
   /* ---------- Wappen aus Wikipedia (über die Wikidata-Kennung von OpenLigaDB) ---------- */
   var CREST_TTL = 7 * 24 * 3600 * 1000;
@@ -178,7 +183,45 @@
     return [0, 0];
   }
 
-  function isLocked(m) { return !!S.locked[m.id]; }
+  function isFav(m) { return !!(S.favs[m.home.full] || S.favs[m.away.full]); }
+  function isLocked(m) {
+    if (S.locked[m.id]) return true;
+    // Lieblingsteams: automatisch gesperrt, außer bewusst entsperrt oder in schon gesehenen Spieltagen
+    return isFav(m) && !S.unlocked[m.id] && m.group > (S.seenUpTo[S.league] || 0);
+  }
+
+  /* Tore mit Seite (heim/auswärts), in Spielreihenfolge */
+  function goalList(m) {
+    var prev = [0, 0];
+    return m.goals.slice().sort(function (a, b) { return (a[0] + a[1]) - (b[0] + b[1]); }).map(function (g) {
+      var side = g[0] > prev[0] ? 'home' : 'away';
+      prev = [g[0], g[1]];
+      return { side: side, min: g[2], name: g[3], pen: g[4], og: g[5], s: [g[0], g[1]] };
+    });
+  }
+
+  /* „Lohnt sich das Spiel?“ – 1 bis 3 Sterne, ohne das Ergebnis zu verraten */
+  function rating(m) {
+    if (!S.ratings || !ended(m) || isFav(m) || isLocked(m)) return 0;
+    var fin = m.ft || score(m);
+    if (!fin) return 0;
+    var total = fin[0] + fin[1];
+    if (total > 0 && !m.goals.length) return 0; // Torfolge fehlt: lieber nichts sagen
+    var p = total === 0 ? 0 : total <= 2 ? 1 : total <= 4 ? 2 : 3;
+    var late = 0, swings = 0;
+    goalList(m).forEach(function (g) {
+      if (g.min >= 75) late++;
+      var before = g.side === 'home' ? [g.s[0] - 1, g.s[1]] : [g.s[0], g.s[1] - 1];
+      if (before[0] === before[1] || g.s[0] === g.s[1]) swings++; // Führung oder Ausgleich
+    });
+    p += Math.min(late, 2) + Math.min(Math.max(swings - 1, 0), 2);
+    if (Math.abs(fin[0] - fin[1]) <= 1) p += 1;
+    return p <= 1 ? 1 : p <= 4 ? 2 : 3;
+  }
+  function starsHtml(n) {
+    var t = ['', 'wenig Spannung', 'ordentlich', 'sehenswert'][n];
+    return '<span class="stars" aria-label="Lohnt sich: ' + t + '" title="' + t + '">' + '★★★'.slice(0, n) + '<i>' + '★★★'.slice(n) + '</i></span>';
+  }
   function isRevealed(m) {
     if (isLocked(m)) return false;
     return !!S.revealed[m.id] || m.group <= (S.seenUpTo[S.league] || 0);
@@ -257,12 +300,22 @@
         small = liveLabel(m);
       } else {
         mid = '<button class="pill cover" data-act="reveal" data-id="' + m.id + '" aria-label="Ergebnis aufdecken">' + ICON.eye + 'zeigen</button>';
-        small = hhmm(m.kickoff);
+        var st = rating(m);
+        small = st ? starsHtml(st) : hhmm(m.kickoff);
       }
-      html += '<div class="match">' + teamHtml(m.home, 'home') +
+      var goals = '';
+      if (rev && !lockedM && m.goals.length) {
+        var gl = goalList(m), col = { home: '', away: '' };
+        gl.forEach(function (g) {
+          col[g.side] += '<li><b>' + (g.min != null ? g.min + '′' : '') + '</b> ' + esc(g.name || 'Tor') +
+            (g.pen ? ' <i>(E)</i>' : '') + (g.og ? ' <i>(ET)</i>' : '') + '</li>';
+        });
+        goals = '<div class="goals"><ul class="gh">' + col.home + '</ul><span></span><ul class="ga">' + col.away + '</ul><span></span></div>';
+      }
+      html += '<div class="match' + (isFav(m) ? ' fav' : '') + '"><div class="mrow">' + teamHtml(m.home, 'home') +
         '<div class="mid">' + mid + '<small>' + small + '</small></div>' +
         teamHtml(m.away, 'away') +
-        '<button class="lockbtn' + (lockedM ? ' on' : '') + '" data-act="lock" data-id="' + m.id + '" aria-label="' + (lockedM ? 'Sperre aufheben' : 'Spiel sperren') + '">' + (lockedM ? ICON.lock : ICON.unlock) + '</button></div>';
+        '<button class="lockbtn' + (lockedM ? ' on' : '') + '" data-act="lock" data-id="' + m.id + '" aria-label="' + (lockedM ? 'Sperre aufheben' : 'Spiel sperren') + '">' + (lockedM ? ICON.lock : ICON.unlock) + '</button></div>' + goals + '</div>';
     });
     if (!list.length) html += '<div class="empty">Keine Spiele für diesen Spieltag.</div>';
     else html += '<div class="actions"><button class="btn primary" data-act="revealAll">Alle außer gesperrte zeigen</button><button class="btn secondary" data-act="hideAll">Verdecken</button></div>';
@@ -276,10 +329,14 @@
       if (pos <= 6) return 'var(--z-eu)';
       if (pos === n - 2) return 'var(--z-rel)';
       if (pos > n - 2) return 'var(--z-down)';
-    } else {
+    } else if (lg === 'bl2') {
       if (pos <= 2) return 'var(--z-up)';
       if (pos === 3 || pos === n - 2) return 'var(--z-rel)';
       if (pos > n - 2) return 'var(--z-down)';
+    } else {
+      if (pos <= 2) return 'var(--z-up)';
+      if (pos === 3) return 'var(--z-rel)';
+      if (pos > n - 4) return 'var(--z-down)';
     }
     return 'transparent';
   }
@@ -310,6 +367,42 @@
     return { rows: rows, hiddenPlayed: hiddenPlayed, lockedPlayed: lockedPlayed, liveCounted: liveCounted };
   }
 
+  function computeScorers(matches) {
+    var p = {};
+    matches.forEach(function (m) {
+      if (!started(m) || isLocked(m) || !isRevealed(m)) return;
+      goalList(m).forEach(function (g) {
+        if (g.og || !g.name) return;
+        var team = g.side === 'home' ? m.home : m.away;
+        var k = g.name + '|' + team.full;
+        if (!p[k]) p[k] = { name: g.name, team: team, goals: 0, pens: 0 };
+        p[k].goals++; if (g.pen) p[k].pens++;
+      });
+    });
+    return Object.keys(p).map(function (k) { return p[k]; })
+      .sort(function (a, b) { return (b.goals - a.goals) || (a.pens - b.pens) || a.name.localeCompare(b.name, 'de'); });
+  }
+
+  function crestHtml(t) {
+    var src = crestSrc(t);
+    return src ? '<span class="crest"><img src="' + esc(src) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></span>' : '';
+  }
+
+  function renderScorers(d, note) {
+    var list = computeScorers(d.matches).slice(0, 30);
+    var html = '<div class="banner">' + ICON.lock + '<div><b>Torjäger aus aufgedeckten Spielen</b><span>' + note + '</span></div></div>';
+    if (!list.length) return html + '<div class="empty">Noch keine Tore in aufgedeckten Spielen.</div>';
+    html += '<div class="card"><div class="srow head"><span>Pl.</span><span>Spieler</span><span class="r">Tore</span></div>';
+    var rank = 0, last = -1;
+    list.forEach(function (x, i) {
+      if (x.goals !== last) { rank = i + 1; last = x.goals; }
+      html += '<div class="srow"><span class="muted">' + rank + '.</span><span class="sp">' + crestHtml(x.team) +
+        '<span class="spn">' + esc(x.name) + '<small>' + esc(x.team.name) + '</small></span></span>' +
+        '<span class="pts">' + x.goals + (x.pens ? ' <small>(' + x.pens + ' E)</small>' : '') + '</span></div>';
+    });
+    return html + '</div>';
+  }
+
   function renderTable() {
     var el = $('view-table');
     var d = data[S.league];
@@ -318,11 +411,13 @@
     var n = r.rows.length;
     var note;
     if (!r.hiddenPlayed && !r.lockedPlayed) note = 'Alle bisher angepfiffenen Spiele sind aufgedeckt.';
-    else note = (r.hiddenPlayed ? r.hiddenPlayed + ' angepfiffene Spiele noch verdeckt' : '') +
+    else note = (r.hiddenPlayed ? r.hiddenPlayed + (r.hiddenPlayed === 1 ? ' angepfiffenes Spiel' : ' angepfiffene Spiele') + ' noch verdeckt' : '') +
       (r.hiddenPlayed && r.lockedPlayed ? ', ' : '') +
       (r.lockedPlayed ? r.lockedPlayed + ' gesperrt' : '') + ' – sie fließen nicht ein.';
+    var seg = '<div class="seg" role="group" aria-label="Ansicht"><button data-tmode="table" class="' + (S.tableMode === 'table' ? 'on' : '') + '">Tabelle</button><button data-tmode="scorers" class="' + (S.tableMode === 'scorers' ? 'on' : '') + '">Torjäger</button></div>';
+    if (S.tableMode === 'scorers') { el.innerHTML = errorBanner() + seg + renderScorers(d, note); return; }
     var title = r.liveCounted ? 'Live-Tabelle aus aufgedeckten Spielen' : 'Tabelle aus aufgedeckten Spielen';
-    var html = errorBanner() + '<div class="banner">' + ICON.lock + '<div><b>' + title + '</b><span>' + note + '</span></div></div>';
+    var html = errorBanner() + seg + '<div class="banner">' + ICON.lock + '<div><b>' + title + '</b><span>' + note + '</span></div></div>';
     html += '<div class="card"><div class="trow head"><span>Pl.</span><span>Verein</span><span class="r">Sp</span><span class="r">Tore</span><span class="r">Diff</span><span class="r">Pkt</span></div>';
     r.rows.forEach(function (x, i) {
       var diff = x.gf - x.ga;
@@ -351,12 +446,26 @@
       '<div class="row"><select id="seenSel" aria-label="Schon gesehen bis">' + opts + '</select></div></div>' +
       '<div class="setting"><h2>Darstellung</h2><p>Ohne Namen werden die Wappen größer angezeigt, in der Spielansicht und in der Tabelle.</p>' +
       '<label class="row toggle"><input id="namesChk" type="checkbox"' + (S.showNames ? ' checked' : '') + '><span>Vereinsnamen anzeigen</span></label></div>' +
+      '<div class="setting"><h2>Lohnt sich das Spiel?</h2><p>Verdeckte, beendete Spiele bekommen 1 bis 3 Sterne – je mehr Tore, späte Treffer und Wendungen, desto mehr Sterne. Bei gesperrten Spielen und Lieblingsteams wird nie bewertet.</p>' +
+      '<label class="row toggle"><input id="ratingsChk" type="checkbox"' + (S.ratings ? ' checked' : '') + '><span>Bewertung anzeigen</span></label></div>' +
+      favsHtml(d) +
       '<div class="setting"><h2>Zurücksetzen</h2><p>Hebt alle Sperren auf und verdeckt alle einzeln aufgedeckten Spiele.</p>' +
       '<div class="row"><button class="btn secondary" data-act="reset">Alles zurücksetzen</button></div></div>' +
       '<div class="setting"><h2>Datenquelle</h2><p>Standard: https://api.openligadb.de. Nur ändern, wenn die App keine Daten laden kann.</p>' +
       '<div class="row"><input id="apiInput" type="url" inputmode="url" autocomplete="off" value="' + esc(S.apiBase) + '" aria-label="Adresse der Datenquelle"><button class="btn secondary" data-act="saveApi">Speichern</button></div>' +
       '<p>Datenstand: ' + (d ? dayLabel(d.fetchedAt) + ' ' + hhmm(d.fetchedAt) : '–') + '</p></div>' +
-      '<p class="muted" style="font-size:12px;text-align:center">Spoilerfrei ' + VERSION + ' · Saison ' + SEASON + '/' + pad((SEASON + 1) % 100) + ' · Daten: OpenLigaDB</p>';
+      '<p class="muted" style="font-size:12px;text-align:center">Spoilerfrei ' + VERSION + ' · Saison ' + SEASON + '/' + pad((SEASON + 1) % 100) + ' · Daten: OpenLigaDB · Wappen: Wikipedia</p>';
+  }
+
+  function favsHtml(d) {
+    if (!d) return '';
+    var seen = {}, teams = [];
+    d.matches.forEach(function (m) { [m.home, m.away].forEach(function (t) { if (!seen[t.full]) { seen[t.full] = 1; teams.push(t); } }); });
+    teams.sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); });
+    return '<div class="setting"><h2>Lieblingsteams (' + LEAGUES[S.league] + ')</h2><p>Spiele dieser Teams sind automatisch gesperrt, bis du sie über das Schloss entsperrst.</p><div class="favs">' +
+      teams.map(function (t) {
+        return '<label class="favitem"><input type="checkbox" data-fav="' + esc(t.full) + '"' + (S.favs[t.full] ? ' checked' : '') + '>' + crestHtml(t) + '<span>' + esc(t.name) + '</span></label>';
+      }).join('') + '</div></div>';
   }
 
   function errorBanner() {
@@ -388,6 +497,7 @@
     var t = ev.target.closest('button');
     if (!t) return;
     if (t.dataset.league) { S.league = t.dataset.league; persist(); ensureLeague(); render(); return; }
+    if (t.dataset.tmode) { S.tableMode = t.dataset.tmode; persist(); render(); return; }
     if (t.dataset.view) { S.view = t.dataset.view; persist(); render(); $('main').scrollTop = 0; return; }
     if (t.id === 'prevDay') { viewGroup[S.league]--; render(); return; }
     if (t.id === 'nextDay') { viewGroup[S.league]++; render(); return; }
@@ -399,7 +509,9 @@
       if (m && m.group <= (S.seenUpTo[S.league] || 0)) S.seenUpTo[S.league] = m.group - 1;
     }
     else if (act === 'lock') {
-      if (S.locked[id]) delete S.locked[id]; else { S.locked[id] = true; delete S.revealed[id]; }
+      m = findMatch(id);
+      if (m && isLocked(m)) { delete S.locked[id]; if (isFav(m)) S.unlocked[id] = true; }
+      else { S.locked[id] = true; delete S.unlocked[id]; delete S.revealed[id]; }
     }
     else if (act === 'revealAll') {
       data[S.league].matches.forEach(function (x) {
@@ -413,7 +525,7 @@
     }
     else if (act === 'reset') {
       if (!confirm('Alle Sperren und Aufdeckungen zurücksetzen?')) return;
-      S.revealed = {}; S.locked = {};
+      S.revealed = {}; S.locked = {}; S.unlocked = {};
     }
     else if (act === 'saveApi') {
       var v = $('apiInput').value.trim();
@@ -425,6 +537,12 @@
   });
 
   document.addEventListener('change', function (ev) {
+    if (ev.target.id === 'ratingsChk') { S.ratings = ev.target.checked; persist(); render(); return; }
+    if (ev.target.dataset && ev.target.dataset.fav) {
+      var f = ev.target.dataset.fav;
+      if (ev.target.checked) S.favs[f] = true; else delete S.favs[f];
+      persist(); render(); return;
+    }
     if (ev.target.id === 'namesChk') { S.showNames = ev.target.checked; persist(); render(); return; }
     if (ev.target.id === 'seenSel') { S.seenUpTo[S.league] = Number(ev.target.value); persist(); render(); }
   });
@@ -487,5 +605,5 @@
     navigator.serviceWorker.register('sw.js').catch(function () {});
   }
 
-  window.__spoilerfrei = { S: S, data: data, computeTable: computeTable, score: score, VERSION: VERSION };
+  window.__spoilerfrei = { S: S, data: data, computeTable: computeTable, computeScorers: computeScorers, rating: rating, score: score, VERSION: VERSION };
 })();

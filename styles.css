@@ -64,7 +64,9 @@ h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
 .shield svg { width: 16px; height: 16px; color: var(--accent); }
 .muted { color: var(--muted); }
 
-.leagues { display: flex; gap: 8px; }
+.leagues { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.leagues::-webkit-scrollbar { display: none; }
+.chip { flex: none; }
 .chip {
   height: 36px; padding: 0 14px; border-radius: 18px;
   border: 1px solid var(--line); background: var(--surface); font-size: 14px; cursor: pointer;
@@ -85,10 +87,8 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 
 .dayhead { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 
-.match {
-  background: var(--surface); border-radius: 12px; padding: 10px 4px 10px 12px;
-  display: grid; grid-template-columns: minmax(0,1fr) 96px minmax(0,1fr) 40px; align-items: center; gap: 6px;
-}
+.match { background: var(--surface); border-radius: 12px; padding: 10px 4px 10px 12px; }
+.mrow { display: grid; grid-template-columns: minmax(0,1fr) 96px minmax(0,1fr) 40px; align-items: center; gap: 6px; }
 .team { font-size: 14px; font-weight: 500; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
 .team .tn { max-width: 100%; white-space: nowrap; }
 .crest { width: 26px; height: 26px; border-radius: 50%; background: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -171,3 +171,30 @@ main { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .no-names .trow .crest { width: 30px; height: 30px; }
 .no-names .trow .crest img { width: 24px; height: 24px; }
 .no-names .trow { padding-top: 6px; padding-bottom: 6px; }
+
+/* Release 2 */
+.goals { display: grid; grid-template-columns: minmax(0,1fr) 96px minmax(0,1fr) 40px; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--muted); }
+.goals ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.goals .gh { grid-column: 1; text-align: center; }
+.goals .ga { grid-column: 3; text-align: center; }
+.goals .gh + span { grid-column: 2; }
+.goals b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+.goals i, .srow small i { font-style: normal; }
+.stars { color: var(--accent); font-size: 13px; letter-spacing: 1px; }
+.stars i { font-style: normal; color: var(--line); }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 4px; background: var(--line-soft); border-radius: 10px; padding: 4px; }
+.seg button { height: 36px; border: 0; border-radius: 8px; background: transparent; font-size: 14px; color: var(--muted); cursor: pointer; }
+.seg button.on { background: var(--surface); color: var(--ink); font-weight: 600; }
+.srow { display: grid; grid-template-columns: 36px minmax(0,1fr) 72px; gap: 4px; padding: 8px 12px; font-size: 14px; align-items: center; border-bottom: 1px solid var(--line-soft); }
+.srow.head { font-size: 12px; font-weight: 600; color: var(--muted); border-bottom-color: var(--line); }
+.srow .r, .srow .pts { text-align: right; }
+.srow .pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+.srow .pts small { font-weight: 400; color: var(--muted); font-size: 11px; }
+.sp { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.spn { display: flex; flex-direction: column; min-width: 0; font-weight: 500; }
+.spn, .spn small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spn small { color: var(--muted); font-weight: 400; font-size: 12px; }
+.favs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.favitem { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 8px; border-radius: 10px; background: var(--bg); font-size: 14px; cursor: pointer; min-width: 0; }
+.favitem span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setting .favitem input { flex: none; width: 20px; height: 20px; accent-color: var(--accent); }
